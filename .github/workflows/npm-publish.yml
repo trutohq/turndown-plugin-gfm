@@ -27,4 +27,17 @@ jobs:
       - run: npm install
       - run: npm run build
       - run: npm run test:run
+      # npm takes each version once. A merge that keeps the version has nothing to publish, so it must not end red:
+      # then a publish that really fails looks like any other merge. Any answer but 200 or 404 fails the job.
+      - name: Is this version on npm already?
+        id: npm
+        run: |
+          spec="$(node -p 'const p = require("./package.json"); p.name + "/" + p.version')"
+          code="$(curl -sS --retry 3 -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/$spec")"
+          case "$code" in
+            200) echo "exists=true" >> "$GITHUB_OUTPUT"; echo "::notice::$spec is on npm already, nothing to publish" ;;
+            404) echo "exists=false" >> "$GITHUB_OUTPUT"; echo "$spec is new, publishing" ;;
+            *) echo "::error::npm answered $code for $spec"; exit 1 ;;
+          esac
       - run: npm publish
+        if: steps.npm.outputs.exists == 'false'
